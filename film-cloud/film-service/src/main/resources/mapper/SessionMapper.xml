@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ljy.film.mapper.SessionMapper">
+
+    <resultMap id="BaseResultMap" type="com.ljy.film.domain.entity.SysSession">
+        <id column="session_id" property="sessionId" jdbcType="BIGINT"/>
+        <result column="movie_id" property="movieId" jdbcType="BIGINT"/>
+        <result column="cinema_id" property="cinemaId" jdbcType="BIGINT"/>
+        <result column="hall_name" property="hallName" jdbcType="VARCHAR"/>
+        <result column="start_time" property="startTime" jdbcType="TIMESTAMP"/>
+        <result column="end_time" property="endTime" jdbcType="TIMESTAMP"/>
+        <result column="price" property="price" jdbcType="DECIMAL"/>
+        <result column="total_seats" property="totalSeats" jdbcType="INTEGER"/>
+        <result column="available_seats" property="availableSeats" jdbcType="INTEGER"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        session_id, movie_id, cinema_id, hall_name, start_time, end_time,
+        price, total_seats, available_seats, status, create_time, update_time
+    </sql>
+
+    <insert id="insert" parameterType="com.ljy.film.domain.entity.SysSession" useGeneratedKeys="true" keyProperty="sessionId">
+        INSERT INTO sys_session (
+            movie_id, cinema_id, hall_name, start_time, end_time,
+            price, total_seats, available_seats, status, create_time, update_time
+        ) VALUES (
+            #{movieId}, #{cinemaId}, #{hallName}, #{startTime}, #{endTime},
+            #{price}, #{totalSeats}, #{availableSeats}, #{status}, NOW(), NOW()
+        )
+    </insert>
+
+    <update id="update" parameterType="com.ljy.film.domain.entity.SysSession">
+        UPDATE sys_session
+        <set>
+            <if test="movieId != null">movie_id = #{movieId},</if>
+            <if test="cinemaId != null">cinema_id = #{cinemaId},</if>
+            <if test="hallName != null">hall_name = #{hallName},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+            <if test="price != null">price = #{price},</if>
+            <if test="totalSeats != null">total_seats = #{totalSeats},</if>
+            <if test="availableSeats != null">available_seats = #{availableSeats},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = NOW()
+        </set>
+        WHERE session_id = #{sessionId}
+    </update>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_session
+        WHERE session_id = #{sessionId}
+    </select>
+
+    <select id="selectByMovieId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_session
+        WHERE movie_id = #{movieId}
+        ORDER BY start_time
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_session
+        ORDER BY start_time
+    </select>
+
+</mapper>

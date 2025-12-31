@@ -1,0 +1,223 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway-service
+
+  cloud:
+    nacos:
+      discovery:
+        server-addr: nacos:8848
+        namespace: public
+
+    gateway:
+      # 全局跨域配置
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+
+      # 路由配置
+      routes:
+        # ========== 用户服务路由 ==========
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/user/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: userServiceCircuitBreaker
+                fallbackUri: forward:/fallback/user
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 100  # 提高到100/秒用于测试
+                redis-rate-limiter.burstCapacity: 200  # 提高到200
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ========== 电影服务路由 ==========
+        - id: film-service
+          uri: lb://film-service
+          predicates:
+            - Path=/api/film/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: filmServiceCircuitBreaker
+                fallbackUri: forward:/fallback/film
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ========== 票务服务路由 ==========
+        - id: ticket-service
+          uri: lb://ticket-service
+          predicates:
+            - Path=/api/ticket/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: ticketServiceCircuitBreaker
+                fallbackUri: forward:/fallback/ticket
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 15
+                redis-rate-limiter.burstCapacity: 30
+                key-resolver: "#{@ipKeyResolver}"
+
+      # 开启服务发现路由
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+
+  # Redis 配置（用于限流）
+  redis:
+    host: redis
+    port: 6379
+    password:
+    database: 0
+    timeout: 3000ms
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 0
+        max-wait: -1ms
+
+# JWT 配置（与 user-service 保持一致）
+jwt:
+  secret: film-cinema-management-system-secret-key-for-jwt-token-generation-2025
+  expiration: 86400000  # 24小时 (毫秒)
+
+# 白名单路径（无需认证）
+auth:
+  whitelist:
+    - /api/user/sysUser/login
+    - /api/user/sysUser/register
+    - /api/user/sysUser/instance
+    - /api/film/sysMovie/find/**
+    - /api/film/sysSession/**
+    - /actuator/**
+    - /fallback/**
+
+# Resilience4j 配置
+resilience4j:
+  # 熔断器配置
+  circuitbreaker:
+    configs:
+      default:
+        # 失败率阈值（百分比）
+        failure-rate-threshold: 50
+        # 慢调用率阈值（百分比）
+        slow-call-rate-threshold: 50
+        # 慢调用时间阈值（毫秒）
+        slow-call-duration-threshold: 2000
+        # 滑动窗口类型：COUNT_BASED 或 TIME_BASED
+        sliding-window-type: COUNT_BASED
+        # 滑动窗口大小
+        sliding-window-size: 10
+        # 最小调用次数
+        minimum-number-of-calls: 5
+        # 等待时间（熔断器从 OPEN 到 HALF_OPEN 的时间）
+        wait-duration-in-open-state: 10s
+        # HALF_OPEN 状态允许的调用次数
+        permitted-number-of-calls-in-half-open-state: 3
+        # 自动从 OPEN 到 HALF_OPEN
+        automatic-transition-from-open-to-half-open-enabled: true
+
+    instances:
+      userServiceCircuitBreaker:
+        base-config: default
+      filmServiceCircuitBreaker:
+        base-config: default
+      ticketServiceCircuitBreaker:
+        base-config: default
+
+  # 重试配置
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 500ms
+        retry-exceptions:
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+
+    instances:
+      userServiceRetry:
+        base-config: default
+      filmServiceRetry:
+        base-config: default
+      ticketServiceRetry:
+        base-config: default
+
+  # 限流配置
+  ratelimiter:
+    configs:
+      default:
+        limit-for-period: 100  # 提高到100用于测试
+        limit-refresh-period: 1s
+        timeout-duration: 0s
+
+    instances:
+      userServiceRateLimiter:
+        base-config: default
+      filmServiceRateLimiter:
+        base-config: default
+        limit-for-period: 20
+      ticketServiceRateLimiter:
+        base-config: default
+        limit-for-period: 15
+
+  # 超时配置
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 3s
+        cancel-running-future: true
+
+    instances:
+      userServiceTimeLimiter:
+        base-config: default
+      filmServiceTimeLimiter:
+        base-config: default
+      ticketServiceTimeLimiter:
+        base-config: default
+
+# 日志配置
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    com.ljy: DEBUG
+    io.github.resilience4j: DEBUG
+
+# Actuator 监控端点
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}

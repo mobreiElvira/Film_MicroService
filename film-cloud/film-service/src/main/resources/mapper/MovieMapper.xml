@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ljy.film.mapper.MovieMapper">
+
+    <resultMap id="BaseResultMap" type="com.ljy.film.domain.entity.SysMovie">
+        <id column="movie_id" property="movieId" jdbcType="BIGINT"/>
+        <result column="movie_name" property="movieName" jdbcType="VARCHAR"/>
+        <result column="director" property="director" jdbcType="VARCHAR"/>
+        <result column="actors" property="actors" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="duration" property="duration" jdbcType="INTEGER"/>
+        <result column="release_date" property="releaseDate" jdbcType="DATE"/>
+        <result column="poster" property="poster" jdbcType="VARCHAR"/>
+        <result column="rating" property="rating" jdbcType="DECIMAL"/>
+        <result column="category_id" property="categoryId" jdbcType="BIGINT"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        movie_id, movie_name, director, actors, description, duration, release_date,
+        poster, rating, category_id, status, create_time, update_time
+    </sql>
+
+    <insert id="insert" parameterType="com.ljy.film.domain.entity.SysMovie" useGeneratedKeys="true" keyProperty="movieId">
+        INSERT INTO sys_movie (
+            movie_name, director, actors, description, duration, release_date,
+            poster, rating, category_id, status, create_time, update_time
+        ) VALUES (
+            #{movieName}, #{director}, #{actors}, #{description}, #{duration}, #{releaseDate},
+            #{poster}, #{rating}, #{categoryId}, #{status}, NOW(), NOW()
+        )
+    </insert>
+
+    <update id="update" parameterType="com.ljy.film.domain.entity.SysMovie">
+        UPDATE sys_movie
+        <set>
+            <if test="movieName != null">movie_name = #{movieName},</if>
+            <if test="director != null">director = #{director},</if>
+            <if test="actors != null">actors = #{actors},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="duration != null">duration = #{duration},</if>
+            <if test="releaseDate != null">release_date = #{releaseDate},</if>
+            <if test="poster != null">poster = #{poster},</if>
+            <if test="rating != null">rating = #{rating},</if>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = NOW()
+        </set>
+        WHERE movie_id = #{movieId}
+    </update>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_movie
+        WHERE movie_id = #{movieId}
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_movie
+        ORDER BY movie_id DESC
+    </select>
+
+    <select id="selectByPage" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_movie
+        ORDER BY movie_id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(1) FROM sys_movie
+    </select>
+
+</mapper>

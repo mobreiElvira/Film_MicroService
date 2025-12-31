@@ -1,0 +1,450 @@
+networks:
+  film-network:
+    driver: bridge
+
+volumes:
+  user-data:
+  film-data:
+  ticket-data:
+  nacos-data:
+  nacos-logs:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+  # ========== Nacos 服务注册中心 ==========
+  nacos:
+    image: nacos/nacos-server:v2.2.3
+    container_name: nacos
+    environment:
+      - MODE=standalone
+      - JVM_XMS=256m
+      - JVM_XMX=256m
+      - JVM_XMN=128m
+    ports:
+      - "8848:8848"  # Nacos 服务发现端口
+      - "9848:9848"  # Nacos 客户端通信端口
+    volumes:
+      - nacos-data:/home/nacos/data
+      - nacos-logs:/home/nacos/logs
+    networks:
+      - film-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8848/nacos/"]
+      interval: 20s
+      timeout: 15s
+      retries: 20
+      start_period: 90s
+    restart: unless-stopped
+
+  # ========== Redis 缓存和限流 ==========
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - film-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ========== MySQL 数据库 - 用户服务 ==========
+  mysql-user:
+    image: mysql:8.4
+    container_name: mysql-user
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: db_user
+      TZ: Asia/Shanghai
+    ports:
+      - "3307:3306"
+    volumes:
+      - user-data:/var/lib/mysql
+      - ./init-sql/user:/docker-entrypoint-initdb.d
+    networks:
+      - film-network
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== MySQL 数据库 - 电影服务 ==========
+  mysql-film:
+    image: mysql:8.4
+    container_name: mysql-film
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: db_film
+      TZ: Asia/Shanghai
+    ports:
+      - "3308:3306"
+    volumes:
+      - film-data:/var/lib/mysql
+      - ./init-sql/film:/docker-entrypoint-initdb.d
+    networks:
+      - film-network
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== MySQL 数据库 - 票务服务 ==========
+  mysql-ticket:
+    image: mysql:8.4
+    container_name: mysql-ticket
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: db_ticket
+      TZ: Asia/Shanghai
+    ports:
+      - "3309:3306"
+    volumes:
+      - ticket-data:/var/lib/mysql
+      - ./init-sql/ticket:/docker-entrypoint-initdb.d
+    networks:
+      - film-network
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 用户服务 ==========
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-user
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_user
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-user:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 用户服务 - 实例2 ==========
+  user-service-2:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service-2
+    ports:
+      - "8085:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-user
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_user
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-user:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 用户服务 - 实例3 ==========
+  user-service-3:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service-3
+    ports:
+      - "8086:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-user
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_user
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-user:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 电影服务 ==========
+  film-service:
+    build:
+      context: ./film-service
+      dockerfile: Dockerfile
+    container_name: film-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-film
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_film
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-film:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 电影服务 - 实例2 ==========
+  film-service-2:
+    build:
+      context: ./film-service
+      dockerfile: Dockerfile
+    container_name: film-service-2
+    ports:
+      - "8087:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-film
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_film
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-film:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 电影服务 - 实例3 ==========
+  film-service-3:
+    build:
+      context: ./film-service
+      dockerfile: Dockerfile
+    container_name: film-service-3
+    ports:
+      - "8088:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-film
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_film
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-film:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== 票务服务 ==========
+  ticket-service:
+    build:
+      context: ./ticket-service
+      dockerfile: Dockerfile
+    container_name: ticket-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - MYSQL_HOST=mysql-ticket
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=db_ticket
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=root123
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      mysql-ticket:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      film-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== API 网关 ==========
+  gateway-service:
+    build:
+      context: ./gateway-service
+      dockerfile: Dockerfile
+    container_name: gateway-service
+    ports:
+      - "8080:8080"  # 统一入口
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - NACOS_SERVER=nacos:8848
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - AUTH_WHITELIST=/api/user/sysUser/login,/api/user/sysUser/register,/actuator/**,/fallback/**
+    networks:
+      - film-network
+    depends_on:
+      nacos:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      film-service:
+        condition: service_healthy
+      ticket-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========== Prometheus 监控 ==========
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    networks:
+      - film-network
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      film-service:
+        condition: service_healthy
+      ticket-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ========== Grafana 可视化 ==========
+  grafana:
+    image: grafana/grafana:11.2.2
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=http://localhost:3000
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+    networks:
+      - film-network
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
